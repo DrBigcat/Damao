@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>棋谱研习 · Go Lab</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#f5efe0;color:#222;text-align:center;margin:20px}
+#board{background:#dcb35c;display:inline-block;padding:10px;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+canvas{display:block;cursor:pointer}
+button{margin:4px;padding:6px 14px;font-size:15px;border:1px solid #999;border-radius:6px;background:#fff;cursor:pointer}
+#info{margin:10px;font-size:16px}
+textarea{width:90%;max-width:640px;height:70px}
+</style>
+</head>
+<body>
+<h2>棋谱研习 · Go Lab</h2>
+<div id="info">黑棋行棋 · 第1手</div>
+<div id="board"><canvas id="cv" width="570" height="570"></canvas></div>
+<div>
+<button onclick="undo()">悔棋</button>
+<button onclick="prev()">上一步</button>
+<button onclick="next()">下一步</button>
+<button onclick="exportSGF()">导出SGF</button>
+<button onclick="reset()">重开</button>
+</div>
+<p>评注（针对当前手）：<input id="comment" size="40" placeholder="写下这一手的想法"> <button onclick="saveComment()">保存评注</button></p>
+<textarea id="sgf" placeholder="导出的SGF棋谱将显示在这里"></textarea>
+<script>
+const N=19,S=30,M=15;
+let board=[],moves=[],view=0,comments={};
+function empty(){return Array.from({length:N},()=>Array(N).fill(0))}
+function reset(){board=empty();moves=[];view=0;comments={};draw()}
+function neighbors(x,y){return [[x-1,y],[x+1,y],[x,y-1],[x,y+1]].filter(([a,b])=>a>=0&&a<N&&b>=0&&b<N)}
+function group(b,x,y){const c=b[y][x],seen=new Set(),st=[[x,y]],g=[];while(st.length){const[a,d]=st.pop(),k=a+','+d;if(seen.has(k))continue;seen.add(k);g.push([a,d]);for(const[e,f]of neighbors(a,d))if(b[f][e]===c)st.push([e,f])}return g}
+function liberties(b,g){const s=new Set();for(const[x,y]of g)for(const[a,d]of neighbors(x,y))if(b[d][a]===0)s.add(a+','+d);return s.size}
+function tryMove(b,x,y,color){
+ if(b[y][x]!==0)return null;
+ const nb=b.map(r=>r.slice());nb[y][x]=color;let captured=0;
+ for(const[a,d]of neighbors(x,y)){if(nb[d][a]===-color){const g=group(nb,a,d);if(liberties(nb,g)===0){captured+=g.length;for(const[e,f]of g)nb[f][e]=0}}}
+ if(liberties(nb,group(nb,x,y))===0)return null; // 禁着点（自杀）
+ return {board:nb,captured};
+}
+function replay(n){let b=empty();for(let i=0;i<n;i++){const m=moves[i];const r=tryMove(b,m.x,m.y,m.color);if(r)b=r.board}return b}
+function draw(){
+ const b=replay(view),ctx=document.getElementById('cv').getContext('2d');
+ ctx.clearRect(0,0,570,570);ctx.strokeStyle='#333';ctx.lineWidth=1;
+ for(let i=0;i<N;i++){ctx.beginPath();ctx.moveTo(M+i*S,M);ctx.lineTo(M+i*S,M+(N-1)*S);ctx.stroke();ctx.beginPath();ctx.moveTo(M,M+i*S);ctx.lineTo(M+(N-1)*S,M+i*S);ctx.stroke()}
+ ctx.fillStyle='#333';
+ for(const i of[3,9,15])for(const j of[3,9,15]){ctx.beginPath();ctx.arc(M+i*S,M+j*S,4,0,7);ctx.fill()}
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++){if(b[y][x]){ctx.beginPath();ctx.arc(M+x*S,M+y*S,14,0,7);ctx.fillStyle=b[y][x]===1?'#111':'#fff';ctx.fill();ctx.stroke()}}
+ if(view>0){const m=moves[view-1];ctx.beginPath();ctx.arc(M+m.x*S,M+m.y*S,5,0,7);ctx.strokeStyle='red';ctx.lineWidth=2;ctx.stroke()}
+ const nextColor=moves.length%2===0?'黑':'白';
+ document.getElementById('info').textContent=view<moves.length?`复盘中：第${view}手 / 共${moves.length}手`:`${nextColor}棋行棋 · 第${moves.length+1}手`;
+ document.getElementById('comment').value=comments[view]||'';
+}
+document.getElementById('cv').onclick=e=>{
+ const r=e.target.getBoundingClientRect();
+ const x=Math.round((e.clientX-r.left-M)/S),y=Math.round((e.clientY-r.top-M)/S);
+ if(x<0||x>=N||y<0||y>=N)return;
+ if(view<moves.length){alert('复盘中不能落子，请先回到最后一手');return}
+ const color=moves.length%2===0?1:-1;
+ const res=tryMove(replay(moves.length),x,y,color);
+ if(!res){alert('禁着点或已有棋子');return}
+ moves.push({x,y,color});view=moves.length;draw();
+};
+function undo(){if(moves.length){moves.pop();view=moves.length;draw()}}
+function prev(){if(view>0){view--;draw()}}
+function next(){if(view<moves.length){view++;draw()}}
+function saveComment(){comments[view]=document.getElementById('comment').value;alert('评注已保存（第'+view+'手）')}
+function exportSGF(){
+ const L='abcdefghijklmnopqrs';let s='(;GM[1]FF[4]SZ[19]KM[7.5]';
+ moves.forEach((m,i)=>{s+=';'+(m.color===1?'B':'W')+'['+L[m.x]+L[m.y]+']';if(comments[i+1])s+='C['+comments[i+1].replace(/]/g,'')+']'});
+ s+=')';document.getElementById('sgf').value=s;
+}
+reset();
+</script>
+</body>
+</html>
