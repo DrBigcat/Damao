@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>五子棋 · Gomoku</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#f5efe0;color:#222;text-align:center;margin:20px}
+#board{background:#dcb35c;display:inline-block;padding:10px;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+canvas{display:block;cursor:pointer}
+button{margin:4px;padding:6px 14px;font-size:15px;border:1px solid #999;border-radius:6px;background:#fff;cursor:pointer}
+#info{margin:10px;font-size:17px;font-weight:bold}
+</style>
+</head>
+<body>
+<h2>五子棋 · Gomoku</h2>
+<div id="info">黑棋行棋</div>
+<div id="board"><canvas id="cv" width="450" height="450"></canvas></div>
+<div>
+<button onclick="undo()">悔棋</button>
+<button onclick="reset()">重开</button>
+<label><input type="checkbox" id="ai" checked> 人机对弈（你执黑）</label>
+</div>
+<script>
+const N=15,S=30,M=15;
+let board,moves,over;
+function reset(){board=Array.from({length:N},()=>Array(N).fill(0));moves=[];over=false;draw()}
+function win(x,y,c){
+ for(const[dx,dy]of[[1,0],[0,1],[1,1],[1,-1]]){
+  let n=1;
+  for(const s of[1,-1]){let i=x+dx*s,j=y+dy*s;while(i>=0&&i<N&&j>=0&&j<N&&board[j][i]===c){n++;i+=dx*s;j+=dy*s}}
+  if(n>=5)return true;
+ }
+ return false;
+}
+function draw(){
+ const ctx=document.getElementById('cv').getContext('2d');
+ ctx.clearRect(0,0,450,450);ctx.strokeStyle='#333';
+ for(let i=0;i<N;i++){ctx.beginPath();ctx.moveTo(M+i*S,M);ctx.lineTo(M+i*S,M+(N-1)*S);ctx.stroke();ctx.beginPath();ctx.moveTo(M,M+i*S);ctx.lineTo(M+(N-1)*S,M+i*S);ctx.stroke()}
+ ctx.fillStyle='#333';
+ for(const i of[3,7,11])for(const j of[3,7,11]){ctx.beginPath();ctx.arc(M+i*S,M+j*S,4,0,7);ctx.fill()}
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(board[y][x]){ctx.beginPath();ctx.arc(M+x*S,M+y*S,13,0,7);ctx.fillStyle=board[y][x]===1?'#111':'#fff';ctx.fill();ctx.stroke()}
+ if(moves.length){const m=moves[moves.length-1];ctx.beginPath();ctx.arc(M+m.x*S,M+m.y*S,4,0,7);ctx.strokeStyle='red';ctx.lineWidth=2;ctx.stroke()}
+ if(!over)document.getElementById('info').textContent=(moves.length%2===0?'黑':'白')+'棋行棋';
+}
+function place(x,y){
+ if(over||board[y][x])return false;
+ const c=moves.length%2===0?1:-1;
+ board[y][x]=c;moves.push({x,y,c});
+ if(win(x,y,c)){over=true;document.getElementById('info').textContent=(c===1?'黑':'白')+'棋获胜！'}
+ else if(moves.length===N*N){over=true;document.getElementById('info').textContent='和棋'}
+ draw();return true;
+}
+// 简单AI：攻防评分
+function score(x,y,c){
+ let total=0;
+ for(const[dx,dy]of[[1,0],[0,1],[1,1],[1,-1]]){
+  let n=1,open=0;
+  for(const s of[1,-1]){let i=x+dx*s,j=y+dy*s;while(i>=0&&i<N&&j>=0&&j<N&&board[j][i]===c){n++;i+=dx*s;j+=dy*s}if(i>=0&&i<N&&j>=0&&j<N&&board[j][i]===0)open++}
+  total+=[0,10,100,1000,10000,100000][Math.min(n,5)]*(open+1);
+ }
+ return total;
+}
+function aiMove(){
+ let best=null,bestScore=-1;
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(!board[y][x]){
+  const s=score(x,y,-1)*1.1+score(x,y,1); // 进攻略优先于防守
+  if(s>bestScore){bestScore=s;best={x,y}}
+ }
+ if(best)place(best.x,best.y);
+}
+document.getElementById('cv').onclick=e=>{
+ const r=e.target.getBoundingClientRect();
+ const x=Math.round((e.clientX-r.left-M)/S),y=Math.round((e.clientY-r.top-M)/S);
+ if(x<0||x>=N||y<0||y>=N)return;
+ if(!place(x,y))return;
+ if(!over&&document.getElementById('ai').checked)setTimeout(aiMove,200);
+};
+function undo(){
+ const n=document.getElementById('ai').checked?2:1;
+ for(let i=0;i<n&&moves.length;i++){const m=moves.pop();board[m.y][m.x]=0}
+ over=false;draw();
+}
+reset();
+</script>
+</body>
+</html>
